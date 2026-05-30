@@ -56,7 +56,7 @@ linters   = ["ruff>=0.4"]
 # Notifications
 slack     = []                    # uses urllib, no extra deps
 email     = []                    # uses smtplib, no extra deps
-sms       = ["twilio>=8.0"]
+sms       = ["twilio>=9.10.9"]
 
 # Observability
 metrics   = ["prometheus-client>=0.19"]
@@ -103,7 +103,7 @@ all = [
     "pyyaml>=6.0",
     "openpyxl>=3.1",
     "watchdog>=4.0",
-    "twilio>=8.0",
+    "twilio>=9.10.9",
 ]
 
 # Development
