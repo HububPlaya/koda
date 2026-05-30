@@ -1,0 +1,38 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.DS_Store
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# koda runtime data (generated when koda runs — never commit these)
+.koda_store/
+.koda_cache/
+.koda_backups/
+.kodaignore.lock
+.devai_appeals.json
+.koda_appeals.json
+
+# Legacy devai runtime dirs (same content, old name)
+.devai_store/
+.devai_cache/
+.devai_backups/
+.devai_appeals.json
+
+# Test/build artifacts
+.hypothesis/
+.pytest_cache/
+.mutmut-cache/
+
+# Generated API docs (run `make docs` to rebuild)
+docs/api/
+src/**/*.html

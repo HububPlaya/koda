@@ -1,0 +1,33 @@
+# koda.toml — place this in your project root
+# All settings are optional; these are the defaults.
+
+[koda]
+backend    = "anthropic"                    # anthropic | openai | ollama | harness
+# model    = "claude-sonnet-4-20250514"    # override model (uses provider default)
+max_tokens = 2048
+
+[review]
+extensions         = [".py", ".ts", ".js", ".go"]
+ignore_paths       = ["migrations/", "vendor/", "node_modules/", "__pycache__/"]
+severity_threshold = "suggestion"           # show: suggestion | warning | critical
+
+# Suppress specific findings (like .eslintignore).
+# Key = substring to match in finding title, Value = reason.
+[review.ignore_rules]
+# "Mutable default argument" = "Team convention — intentional"
+# "Missing type annotation"  = "We use runtime type checking instead"
+
+[profile]
+top_n = 15                                  # number of hotspot functions to show
+
+[queries]
+slow_threshold_ms = 100.0                   # queries slower than this are flagged
+
+[cache]
+enabled    = true
+dir        = ".koda_cache"                 # relative to project root
+ttl_hours  = 24                             # cached results expire after this
+
+[dashboard]
+output    = "koda_report.html"
+auto_open = true                            # open in browser after generating

@@ -1,0 +1,69 @@
+name: koda Review
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  koda-review:
+    name: AI Code Review
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # needed for git diff
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install koda
+        run: pip install koda[anthropic]
+
+      - name: Run koda review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KODA_BACKEND: anthropic
+          DEVAI_BACKEND: anthropic  # legacy alias — both are accepted
+        run: |
+          koda review ./src \
+            --json-out koda-findings.json \
+            --html \
+            --html-output koda-report.html
+
+      - name: Upload findings
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: koda-report
+          path: |
+            koda-findings.json
+            koda-report.html
+
+      - name: Generate PR description
+        if: github.event_name == 'pull_request'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          git diff origin/main...HEAD | koda diff --stdin > pr_description.md
+          cat pr_description.md
+
+
+      - name: Upload SARIF to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('koda.sarif') != ''
+        with:
+          sarif_file: koda.sarif
+          category: koda
+        # Findings appear in Security → Code scanning alongside CodeQL
+
+      - name: Run tests with AI explanations
+        env:
+          KODA_BACKEND: harness    # no API key needed for test run
+          DEVAI_BACKEND: harness    # legacy alias — both are accepted
+        run: pytest --koda-explain -v

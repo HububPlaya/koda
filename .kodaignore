@@ -1,0 +1,6 @@
+# devaiignore — suppress findings by file/path
+# Format: path/to/file.py
+#         path/to/file.py:Finding Title
+# Examples:
+# vendor/
+# src/generated/**

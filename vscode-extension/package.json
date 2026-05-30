@@ -1,0 +1,85 @@
+{
+  "name": "koda",
+  "displayName": "koda — AI Code Review",
+  "description": "AI-powered code review, secrets detection, and IaC scanning in VS Code",
+  "version": "0.1.0",
+  "publisher": "yourname",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Linters", "Other"],
+  "keywords": ["ai", "code review", "security", "linting"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "koda.reviewFile",    "title": "koda: Review Current File" },
+      { "command": "koda.reviewWorkspace","title": "koda: Review Workspace" },
+      { "command": "koda.fixFile",       "title": "koda: Auto-fix Current File" },
+      { "command": "koda.scanSecrets",   "title": "koda: Scan for Secrets" },
+      { "command": "koda.explainFile",   "title": "koda: Explain Current File" },
+      { "command": "koda.chat",          "title": "koda: Open Chat" },
+      { "command": "koda.showBudget",    "title": "koda: Show Budget Status" }
+    ],
+    "configuration": {
+      "title": "koda",
+      "properties": {
+        "koda.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "koda REST API server URL"
+        },
+        "koda.backend": {
+          "type": "string",
+          "default": "anthropic",
+          "enum": ["anthropic", "openai", "ollama", "harness"],
+          "description": "AI backend to use"
+        },
+        "koda.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model name override (leave empty for default)"
+        },
+        "koda.autoReviewOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically review files when saved"
+        },
+        "koda.minSeverityDiagnostic": {
+          "type": "string",
+          "default": "warning",
+          "enum": ["critical", "warning", "suggestion"],
+          "description": "Minimum severity to show as VS Code diagnostic"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [{
+        "id": "koda",
+        "title": "koda",
+        "icon": "$(shield)"
+      }]
+    },
+    "views": {
+      "koda": [
+        { "id": "koda.findings",  "name": "Findings" },
+        { "id": "koda.history",   "name": "History" },
+        { "id": "koda.budget",    "name": "Budget" }
+      ]
+    },
+    "statusBarItems": [{
+      "id":       "koda.status",
+      "alignment": "left",
+      "priority": 100
+    }]
+  },
+  "scripts": {
+    "build":  "tsc -p tsconfig.json",
+    "watch":  "tsc -watch -p tsconfig.json",
+    "package":"vsce package",
+    "lint":   "eslint src --ext ts"
+  },
+  "devDependencies": {
+    "@types/node":   "^18.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript":    "^5.0.0"
+  }
+}

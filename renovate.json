@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:base",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    ":separatePatchReleases"
+  ],
+
+  "schedule": ["every weekend"],
+  "timezone": "UTC",
+  "prHourlyLimit": 4,
+  "prConcurrentLimit": 8,
+
+  "labels": ["dependencies"],
+  "reviewers": ["yourname"],
+
+  "packageRules": [
+    {
+      "description": "Group Python minor/patch updates",
+      "matchManagers": ["pip_requirements", "pyproject"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "python dependencies",
+      "automerge": false
+    },
+    {
+      "description": "Auto-merge patch updates for test deps",
+      "matchManagers": ["pyproject"],
+      "matchDepPatterns": ["pytest.*", "ruff", "mypy"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    },
+    {
+      "description": "Pin GitHub Actions to SHA",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
+      "description": "Security: immediate PR for known CVEs",
+      "vulnerabilityAlerts": {
+        "schedule": ["at any time"],
+        "assignees": ["yourname"],
+        "labels": ["security", "dependencies"]
+      }
+    },
+    {
+      "description": "Never auto-merge major versions",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "labels": ["dependencies", "breaking-change"]
+    },
+    {
+      "description": "VS Code extension npm deps",
+      "matchManagers": ["npm"],
+      "matchPaths": ["vscode-extension/**"],
+      "groupName": "vscode extension deps"
+    }
+  ],
+
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"]
+  },
+
+  "ignoreDeps": [],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/vendor/**"
+  ]
+}

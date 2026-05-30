@@ -1,0 +1,77 @@
+# .buildkite/pipeline.yml — koda code review for Buildkite
+# Add this to your Buildkite pipeline.
+
+steps:
+  - label: ":shield: koda Code Review"
+    key: koda-review
+    command: |
+      echo "--- Installing koda"
+      pip install koda[anthropic] --quiet
+      
+      echo "--- Running secrets scan"
+      koda secrets ./ --output secrets-findings.json || true
+      
+      echo "--- Running dependency vulnerability scan"
+      koda vuln ./ --json-out vuln-findings.json || true
+      
+      echo "--- Running code review"
+      koda review \
+        --changed-only \
+        --sarif koda.sarif \
+        --json-out koda-findings.json \
+        || REVIEW_EXIT=$?
+      
+      echo "--- Posting Buildkite annotation"
+      python3 - << 'PYTHON'
+      import json
+      try:
+          findings = json.loads(open('koda-findings.json').read())
+          all_f = [f for v in findings.values() for f in v]
+          n_crit = sum(1 for f in all_f if f['severity']=='critical')
+          n_warn = sum(1 for f in all_f if f['severity']=='warning')
+          
+          if n_crit > 0:
+              style = "error"
+              icon  = "🔴"
+          elif n_warn > 0:
+              style = "warning"
+              icon  = "🟡"
+          else:
+              style = "success"
+              icon  = "✅"
+          
+          annotation = f"{icon} **koda Review**: {n_crit} critical, {n_warn} warnings across {len(findings)} files"
+          
+          import subprocess
+          subprocess.run([
+              "buildkite-agent", "annotate",
+              "--style", style,
+              "--context", "koda-review",
+              annotation,
+          ], check=False)
+          
+          if n_crit > 0:
+              exit(1)
+      except Exception as e:
+          print(f"Warning: Could not post annotation: {e}")
+      PYTHON
+    env:
+      KODA_BACKEND: anthropic
+      DEVAI_BACKEND: anthropic  # legacy alias — both are accepted
+      ANTHROPIC_API_KEY: "$${ANTHROPIC_API_KEY}"
+    artifact_paths:
+      - "koda.sarif"
+      - "koda-findings.json"
+      - "vuln-findings.json"
+    soft_fail:
+      - exit_status: 1
+
+  - label: ":lock: koda IaC Review"
+    key: koda-iac
+    command: |
+      pip install koda[anthropic] --quiet
+      koda iac ./ --json-out iac-findings.json || true
+    artifact_paths:
+      - "iac-findings.json"
+    if: |
+      build.pull_request.id != null

@@ -1,0 +1,108 @@
+# bitbucket-pipelines.yml — koda code review for Bitbucket Pipelines
+# Add to repo root. Set ANTHROPIC_API_KEY in Repository → Settings → Pipelines → Variables.
+
+image: python:3.12-slim
+
+definitions:
+  caches:
+    koda: ~/.cache/pip
+
+  steps:
+    - step: &koda-review
+        name: "koda AI Code Review"
+        caches:
+          - koda
+        script:
+          - pip install koda[anthropic] --quiet
+
+          # Secrets scan (zero AI cost)
+          - koda secrets ./ --output secrets-findings.json || true
+
+          # Vulnerability scan (OSV, free)
+          - koda vuln ./ --json-out vuln-findings.json || true
+
+          # Code review — PRs get changed-only, branches get full review
+          - |
+            if [ -n "$BITBUCKET_PR_ID" ]; then
+              echo "PR review: changed files only"
+              koda review --changed-only --sarif koda.sarif --json-out koda-findings.json || true
+            else
+              echo "Branch review: full scan"
+              koda review --sarif koda.sarif --json-out koda-findings.json || true
+            fi
+
+          # Post PR comment
+          - |
+            if [ -n "$BITBUCKET_PR_ID" ]; then
+              python3 - << 'PYTHON'
+            import json, os, urllib.request, base64
+
+            findings  = json.loads(open("koda-findings.json").read())
+            all_f     = [f for v in findings.values() for f in v]
+            n_crit    = sum(1 for f in all_f if f.get("severity") == "critical")
+            n_warn    = sum(1 for f in all_f if f.get("severity") == "warning")
+
+            workspace = os.environ["BITBUCKET_WORKSPACE"]
+            repo      = os.environ["BITBUCKET_REPO_SLUG"]
+            pr_id     = os.environ["BITBUCKET_PR_ID"]
+            token     = os.environ.get("BITBUCKET_API_TOKEN", "")
+            user      = os.environ.get("BITBUCKET_API_USER", "")
+
+            if not token:
+                print("No BITBUCKET_API_TOKEN — skipping comment")
+                exit(0)
+
+            icon = "🔴" if n_crit > 0 else ("🟡" if n_warn > 0 else "✅")
+            body = f"{icon} **koda**: {n_crit} critical, {n_warn} warnings across {len(findings)} files."
+
+            url   = f"https://api.bitbucket.org/2.0/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments"
+            creds = base64.b64encode(f"{user}:{token}".encode()).decode()
+            data  = json.dumps({"content": {"raw": body}}).encode()
+            req   = urllib.request.Request(url, data=data,
+                        headers={"Authorization": f"Basic {creds}", "Content-Type": "application/json"},
+                        method="POST")
+            try:
+                urllib.request.urlopen(req, timeout=10)
+                print(f"Posted: {n_crit} critical, {n_warn} warnings")
+            except Exception as e:
+                print(f"Could not post: {e}")
+              PYTHON
+            fi
+
+          # Fail on criticals
+          - python3 -c "
+            import json, sys
+            findings = json.loads(open('koda-findings.json').read())
+            n_crit = sum(1 for v in findings.values() for f in v if f.get('severity')=='critical')
+            sys.exit(1 if n_crit > 0 else 0)
+            "
+
+        artifacts:
+          - koda-findings.json
+          - koda.sarif
+          - vuln-findings.json
+
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          <<: *koda-review
+          name: "koda Review (PR)"
+
+  branches:
+    main:
+      - step:
+          <<: *koda-review
+          name: "koda Review (main)"
+
+    "{feature/*,fix/*,hotfix/*}":
+      - step:
+          <<: *koda-review
+          name: "koda Review"
+
+  # Run full review on schedule (daily)
+  custom:
+    scheduled-review:
+      - step:
+          <<: *koda-review
+          name: "koda Scheduled Review"

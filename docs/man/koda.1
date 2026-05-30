@@ -1,0 +1,112 @@
+.TH KODA 1 "2026-05-27" "koda 0.1.0" "koda Manual"
+.SH NAME
+koda \- AI-powered developer toolkit
+.SH SYNOPSIS
+.B koda
+[I\,OPTIONS\/R]
+.I COMMAND
+[I\,ARGS\/R]...
+.SH DESCRIPTION
+koda is an AI-powered developer toolkit for code review, security scanning,
+IaC review, and developer workflow automation.
+.SH OPTIONS
+.TP
+.B \-b, \-\-backend [anthropic|openai|ollama|harness]
+AI backend override.
+.TP
+.B \-m, \-\-model TEXT
+Model name override.
+.TP
+.B \-\-debug
+Enable debug logging.
+.TP
+.B \-\-help
+Show help message and exit.
+.SH COMMANDS
+.TP
+.B review
+AI code review of source files.
+.TP
+.B secrets
+Scan for hardcoded secrets and credentials (zero AI cost).
+.TP
+.B iac
+Review Infrastructure-as-Code files (Terraform, Dockerfile, k8s).
+.TP
+.B vuln
+Scan dependencies for known vulnerabilities (OSV database, free).
+.TP
+.B fix
+Auto-apply AI fixes to source files.
+.TP
+.B profile
+Profile a Python script and get AI optimisation suggestions.
+.TP
+.B explain
+Explain a file or function in plain English.
+.TP
+.B chat
+Interactive conversational codebase assistant.
+.TP
+.B doctor
+Diagnose your koda setup.
+.TP
+.B serve
+Start the team analytics web dashboard.
+.TP
+.B api
+REST API server commands.
+.TP
+.B budget
+Manage spending budgets.
+.TP
+.B init
+Interactive setup wizard.
+.TP
+.B config
+Configuration management commands.
+.TP
+.B upgrade
+Check for and install koda updates.
+.SH ENVIRONMENT
+.TP
+.B ANTHROPIC_API_KEY
+Anthropic API key (for anthropic backend).
+.TP
+.B OPENAI_API_KEY
+OpenAI API key (for openai backend).
+.TP
+.B DEVAI_BACKEND
+Default AI backend (anthropic|openai|ollama).
+.TP
+.B DEVAI_MODEL
+Model name override.
+.TP
+.B DEVAI_BUDGET_DAILY_USD
+Hard daily spending cap in USD.
+.TP
+.B DEVAI_SECRETS_PROVIDER
+Secrets manager (env|aws|gcp|azure|vault|1password|doppler).
+.TP
+.B DEVAI_CONSENSUS
+Set to 1 to enable multi-model consensus for critical findings.
+.SH FILES
+.TP
+.B koda.toml
+Project configuration. See koda-config(5) for schema reference.
+.TP
+.B .devaiignore
+Finding suppression rules (like .gitignore for findings).
+.TP
+.B .devai_appeals.json
+Developer severity overrides for findings.
+.TP
+.B .devai_store/
+SQLite database for review history and metrics.
+.SH SEE ALSO
+.BR koda-config (5),
+.BR koda-plugins (7)
+.SH BUGS
+Report issues at https://github.com/yourname/koda/issues
+.SH AUTHOR
+koda contributors

@@ -1,0 +1,55 @@
+# .pre-commit-config.yaml
+# Install: pip install pre-commit && pre-commit install
+#
+# koda will run on every `git commit`:
+#   - Reviews changed Python files
+#   - Blocks commit if any CRITICAL findings are found
+#   - Warnings are shown but don't block
+
+repos:
+  - repo: local
+    hooks:
+      - id: koda-review
+        name: koda AI Code Review
+        language: system
+        entry: python -c "
+import subprocess, sys, json
+from pathlib import Path
+
+# Get staged Python files
+result = subprocess.run(
+    ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'],
+    capture_output=True, text=True
+)
+files = [f for f in result.stdout.splitlines() if f.endswith('.py')]
+
+if not files:
+    sys.exit(0)
+
+import tempfile, os
+findings_file = tempfile.mktemp(suffix='.json')
+
+for f in files:
+    subprocess.run([
+        'koda', 'review', f,
+        '--json-out', findings_file,
+        '--no-cache',
+    ])
+
+if not os.path.exists(findings_file):
+    sys.exit(0)
+
+data = json.loads(Path(findings_file).read_text())
+criticals = sum(
+    1 for findings in data.values()
+    for f in findings if f.get('severity') == 'critical'
+)
+
+if criticals > 0:
+    print(f'\n🚫 koda: {criticals} critical issue(s) found. Fix before committing.')
+    print('   Run: koda review <file> to see details.')
+    print('   Use git commit --no-verify to skip (not recommended).')
+    sys.exit(1)
+"
+        types: [python]
+        pass_filenames: false

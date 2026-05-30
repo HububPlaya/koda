@@ -1,0 +1,76 @@
+# .gitlab-ci.yml — koda code review integration
+# Place this in your repo root and set ANTHROPIC_API_KEY in GitLab CI/CD variables.
+
+stages:
+  - review
+
+variables:
+  KODA_BACKEND: "anthropic"
+  DEVAI_BACKEND: "anthropic"  # legacy alias — both are accepted
+  KODA_REVIEW_ARGS: ""   # optional extra args, e.g. "--parallel 2"
+
+koda-review:
+  stage: review
+  image: python:3.12-slim
+  
+  before_script:
+    - pip install koda[anthropic] --quiet
+  
+  script:
+    # Review changed files only on MR, full review on main
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        echo "Reviewing changed files in MR !${CI_MERGE_REQUEST_IID}"
+        koda review --changed-only --since-ref "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" \
+          --sarif koda.sarif \
+          --json-out koda-findings.json \
+          $KODA_REVIEW_ARGS
+      else
+        echo "Reviewing full codebase on ${CI_COMMIT_BRANCH}"
+        koda review \
+          --sarif koda.sarif \
+          --json-out koda-findings.json \
+          $KODA_REVIEW_ARGS
+      fi
+    
+    # Also scan for secrets
+    - koda secrets ./ --output secrets-findings.json || true
+    
+    # Post MR comment if on a merge request
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        python3 -c "
+import json, urllib.request, os, base64
+findings = json.loads(open('koda-findings.json').read())
+all_f = [f for v in findings.values() for f in v]
+n_crit = sum(1 for f in all_f if f['severity']=='critical')
+n_warn = sum(1 for f in all_f if f['severity']=='warning')
+body = f'## koda Review\n\n🔴 **{n_crit} critical** 🟡 **{n_warn} warnings** across {len(findings)} files.'
+token  = os.environ.get('GITLAB_TOKEN', os.environ.get('CI_JOB_TOKEN', ''))
+url    = f\"{os.environ['CI_API_V4_URL']}/projects/{os.environ['CI_PROJECT_ID']}/merge_requests/{os.environ['CI_MERGE_REQUEST_IID']}/notes\"
+data   = json.dumps({'body': body}).encode()
+req    = urllib.request.Request(url, data=data, headers={'PRIVATE-TOKEN': token, 'Content-Type': 'application/json'}, method='POST')
+try:
+    urllib.request.urlopen(req, timeout=10)
+    print('Posted MR comment')
+except Exception as e:
+    print(f'Could not post comment: {e}')
+" || true
+      fi
+
+  artifacts:
+    paths:
+      - koda.sarif
+      - koda-findings.json
+      - secrets-findings.json
+    expire_in: 1 week
+    reports:
+      # GitLab SAST integration
+      sast: koda.sarif
+  
+  rules:
+    # Run on MRs and default branch
+    - if: '$CI_MERGE_REQUEST_IID'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+  allow_failure: true   # Don't block pipeline on findings, just report

@@ -1,0 +1,23 @@
+# Include non-Python files in source distributions
+
+# Rules Lab UI
+include src/koda/rules_lab/lab.html
+
+# Documentation
+include README.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+recursive-include docs *.md *.rst *.txt
+
+# Configuration examples
+include koda.toml.example
+
+# Type stubs
+recursive-include src/koda *.pyi
+
+# Exclude development artifacts
+exclude .pre-commit-config.yaml
+recursive-exclude tests *
+recursive-exclude * __pycache__
+recursive-exclude * *.pyc
+recursive-exclude * *.pyo

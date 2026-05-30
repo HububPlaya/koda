@@ -1,0 +1,81 @@
+# .circleci/config.yml — koda code review integration
+# Add this to your CircleCI configuration.
+
+version: 2.1
+
+orbs:
+  python: circleci/python@2.1
+
+commands:
+  koda-review:
+    description: "Run koda code review"
+    parameters:
+      severity:
+        type: string
+        default: "warning"
+        description: "Minimum severity to report"
+      changed-only:
+        type: boolean
+        default: true
+        description: "Review only changed files"
+      fail-on-critical:
+        type: boolean
+        default: true
+        description: "Fail the build if critical findings exist"
+    steps:
+      - run:
+          name: Install koda
+          command: pip install koda[anthropic] --quiet
+      - run:
+          name: Run koda code review
+          command: |
+            if [ "<< parameters.changed-only >>" = "true" ] && [ -n "$CIRCLE_BRANCH" ]; then
+              koda review --changed-only \
+                --sarif koda.sarif \
+                --json-out koda-findings.json || KODA_EXIT=$?
+            else
+              koda review \
+                --sarif koda.sarif \
+                --json-out koda-findings.json || KODA_EXIT=$?
+            fi
+            
+            # Show summary
+            python3 -c "
+            import json, sys
+            findings = json.loads(open('koda-findings.json').read())
+            all_f = [f for v in findings.values() for f in v]
+            n_crit = sum(1 for f in all_f if f['severity']=='critical')
+            n_warn = sum(1 for f in all_f if f['severity']=='warning')
+            print(f'koda: {n_crit} critical, {n_warn} warnings')
+            if '<< parameters.fail-on-critical >>' == 'true' and n_crit > 0:
+                sys.exit(1)
+            "
+      - store_artifacts:
+          path: koda.sarif
+          destination: koda-sarif
+      - store_artifacts:
+          path: koda-findings.json
+          destination: koda-findings
+
+jobs:
+  koda-review:
+    docker:
+      - image: cimg/python:3.12
+    environment:
+      KODA_BACKEND: anthropic
+
+      DEVAI_BACKEND: anthropic  # legacy alias — both are accepted
+    steps:
+      - checkout
+      - koda-review:
+          changed-only: true
+          fail-on-critical: true
+
+workflows:
+  review:
+    jobs:
+      - koda-review:
+          context: koda-secrets   # CircleCI context with ANTHROPIC_API_KEY
+          filters:
+            branches:
+              ignore: main

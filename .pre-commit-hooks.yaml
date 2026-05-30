@@ -1,0 +1,85 @@
+---
+# koda pre-commit hooks
+# Reference this file in your .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/yourname/koda
+#       rev: v0.1.0
+#       hooks:
+#         - id: koda-secrets      # scan for secrets (recommended for everyone)
+#         - id: koda-review       # AI code review (optional, slower)
+#         - id: koda-iac          # IaC review (for infra changes)
+
+- id: koda-secrets
+  name: koda — Secrets Scan
+  description: Scan staged files for hardcoded secrets and credentials
+  language: python
+  entry: koda secrets
+  args: ["--stdin"]
+  types: [text]
+  stages: [commit]
+  pass_filenames: false
+  # Fast — zero AI calls, regex-based only
+  additional_dependencies: ["koda-core>=0.1.0"]
+
+- id: koda-review
+  name: koda — AI Code Review
+  description: AI code review of staged files (requires ANTHROPIC_API_KEY)
+  language: python
+  entry: python -c |
+    import subprocess, sys, json, os
+    staged = subprocess.run(
+        ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'],
+        capture_output=True, text=True
+    ).stdout.splitlines()
+    if not staged:
+        sys.exit(0)
+    import tempfile, os
+    findings_file = tempfile.mktemp(suffix='.json')
+    for f in staged:
+        if any(f.endswith(e) for e in ['.py', '.ts', '.js', '.go', '.rs']):
+            subprocess.run([
+                'koda', 'review', f,
+                '--json-out', findings_file,
+                '--no-cache',
+            ], check=False)
+    if not os.path.exists(findings_file):
+        sys.exit(0)
+    data = json.loads(open(findings_file).read())
+    criticals = sum(1 for fs in data.values() for f in fs if f.get('severity') == 'critical')
+    if criticals > 0:
+        print(f'koda: {criticals} critical finding(s). Fix before committing.')
+        print('Run: koda review <file> for details.')
+        sys.exit(1)
+  types: [python, javascript, typescript]
+  stages: [commit]
+  pass_filenames: false
+  additional_dependencies: ["koda[anthropic]>=0.1.0"]
+
+- id: koda-iac
+  name: koda — IaC Review
+  description: Review Infrastructure-as-Code changes (Terraform, Dockerfile, k8s)
+  language: python
+  entry: python -c |
+    import subprocess, sys, json
+    staged = subprocess.run(
+        ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'],
+        capture_output=True, text=True
+    ).stdout.splitlines()
+    iac_files = [f for f in staged
+                 if any(f.endswith(e) or 'Dockerfile' in f
+                        for e in ['.tf', '.tfvars', '.yaml', '.yml'])]
+    if not iac_files:
+        sys.exit(0)
+    result = subprocess.run(
+        ['koda', 'iac', '.'],
+        capture_output=True, text=True
+    )
+    print(result.stdout)
+    # Don't block on IaC findings — just warn
+    sys.exit(0)
+  types: [text]
+  files: '\.(tf|tfvars|ya?ml)$|Dockerfile'
+  stages: [commit]
+  pass_filenames: false
+  additional_dependencies: ["koda[anthropic]>=0.1.0"]

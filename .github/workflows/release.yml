@@ -1,0 +1,194 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.2.0)"
+        required: true
+
+jobs:
+  validate:
+    name: Validate before release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install with all extras
+        run: pip install -e ".[dev,all]"
+
+      - name: Run full test suite
+        run: python -m pytest tests/ -q --no-header --tb=short
+
+      - name: Lint
+        run: ruff check src/ || true
+
+      - name: Type check
+        run: mypy src/koda --ignore-missing-imports || true
+
+      - name: Verify version consistency
+        run: |
+          pyproject_version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          echo "pyproject.toml version: $pyproject_version"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            tag_version="${{ github.ref_name }}"
+            tag_version="${tag_version#v}"
+            if [ "$pyproject_version" != "$tag_version" ]; then
+              echo "ERROR: pyproject.toml version ($pyproject_version) doesn't match tag ($tag_version)"
+              exit 1
+            fi
+          fi
+
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: pip install pip-audit safety cyclonedx-bom -q
+
+      - name: Audit dependencies for CVEs
+        run: pip-audit --requirement <(pip freeze) --format json --output audit.json || true
+
+      - name: Safety check
+        run: safety check || true
+
+      - name: Generate SBOM
+        run: |
+          pip install -e ".[all]" -q
+          cyclonedx-py --output-format json --output-file sbom.json . || true
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.json
+
+      - name: Upload audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dep-audit
+          path: audit.json
+
+  lockfile:
+    name: Verify lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv -q
+
+      - name: Check lockfile is up to date
+        run: |
+          if [ -f "uv.lock" ]; then
+            uv lock --check
+            echo "✓ uv.lock is up to date"
+          else
+            echo "WARNING: No uv.lock found. Run: uv lock"
+          fi
+
+  build:
+    name: Build distribution
+    needs: [validate, security]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel and sdist
+        run: |
+          pip install build -q
+          python -m build
+
+      - name: Verify wheel contents
+        run: |
+          pip install twine -q
+          twine check dist/*
+          # List what's in the wheel
+          python -m zipfile -l dist/*.whl | head -30
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment: release   # Requires manual approval in GitHub
+    permissions:
+      id-token: write       # For trusted publishing (no API key needed)
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        # Uses OIDC trusted publishing — no PYPI_API_TOKEN needed
+
+  github-release:
+    name: Create GitHub Release
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom
+          path: .
+
+      - name: Extract changelog for this version
+        run: |
+          version="${{ github.ref_name }}"
+          python3 - << 'EOF'
+          import re, sys
+          version = "${{ github.ref_name }}".lstrip("v")
+          content = open("CHANGELOG.md").read()
+          pattern = rf"## \[{re.escape(version)}\].*?\n(.*?)(?=\n## |\Z)"
+          m = re.search(pattern, content, re.DOTALL)
+          notes = m.group(1).strip() if m else f"Release {version}"
+          open("release_notes.md", "w").write(notes)
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          body_path: release_notes.md
+          files: |
+            dist/*
+            sbom.json
+          draft: false
+          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}

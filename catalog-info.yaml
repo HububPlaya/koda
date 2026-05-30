@@ -1,0 +1,32 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: koda
+  title: koda Code Review
+  description: AI-powered developer toolkit — code review, security scanning, IaC review
+  annotations:
+    backstage.io/source-location: url:https://github.com/yourorg/koda
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: yourorg/koda
+    sonarqube.org/project-key: yourorg_koda
+  tags:
+    - developer-tools
+    - ai
+    - code-review
+    - security
+    - python
+  links:
+    - url: https://koda.company.com/docs
+      title: Documentation
+      icon: docs
+    - url: https://koda.company.com/api/docs
+      title: API Reference
+      icon: api
+    - url: http://koda.company.com:7777
+      title: Dashboard
+      icon: dashboard
+spec:
+  type: tool
+  lifecycle: production
+  owner: platform-team
+  system: developer-platform
